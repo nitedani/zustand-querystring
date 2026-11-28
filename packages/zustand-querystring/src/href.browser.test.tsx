@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { create } from 'zustand';
-import { querystring } from './middleware.js';
-import type { QueryStringOptions } from './middleware.js';
+import { querystring } from './index.js';
+import type { QueryStringOptions } from './index.js';
 import { json } from './format/json.js';
 import { plain } from './format/plain.js';
 import {

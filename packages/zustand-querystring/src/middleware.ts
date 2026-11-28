@@ -1,10 +1,10 @@
-import { isEmpty } from 'lodash-es';
 import { StateCreator, StoreMutatorIdentifier } from 'zustand/vanilla';
 import { marked as markedFormat } from './format/marked.js';
 import type {
   QueryStringFormat,
   QueryStringFormatFor,
 } from './format/types.js';
+import { bindBrowserStore } from './browser.js';
 import { createHref } from './href.js';
 import { createQueryEnvelope } from './query.js';
 import { createStatePolicy, type StateOptions } from './state.js';
@@ -133,91 +133,7 @@ const queryStringImpl: QueryStringImpl = (fn, options?) => (set, get, api) => {
   api.href = createHref(policy, get);
 
   if (typeof window !== 'undefined') {
-    // A change reads a navigation first, so it applies after it, then writes the URL.
-    const withUrl =
-      (apply: typeof set): typeof set =>
-      (...args) => {
-        readUrl();
-        apply(...(args as Parameters<typeof set>));
-        setQuery();
-      };
-    const state = createState(withUrl(set));
-
-    const currentUrl = () => location.pathname + location.search;
-    // The URL this store last wrote or read; any other URL is a navigation.
-    let lastUrl = currentUrl();
-    // A read owes a URL write, creation's too; a timer pays it 100ms later while the store has a subscriber.
-    let writeOwed = true;
-    let writeTimer: ReturnType<typeof setTimeout> | undefined;
-    // React may create a store twice and keep one, and unmount it later; only a subscribed store follows the URL.
-    let subscribers = 0;
-    const armWrite = () => {
-      clearTimeout(writeTimer);
-      writeTimer = setTimeout(() => {
-        readUrl();
-        if (subscribers > 0) setQuery();
-      }, 100);
-    };
-    const readUrl = () => {
-      if (currentUrl() === lastUrl) return;
-      lastUrl = currentUrl();
-      writeOwed = true;
-      if (subscribers > 0) armWrite();
-      const current = get() as Record<string, unknown>;
-      const changed = policy.applyNavigation(current, location);
-      if (!isEmpty(changed)) set(changed as Parameters<typeof set>[0]);
-    };
-
-    const setQuery = () => {
-      readUrl();
-      // Paid before the write, so a write that throws isn't owed again.
-      writeOwed = false;
-      clearTimeout(writeTimer);
-      const url = new URL(window.location.href);
-      const previous = url.search;
-      url.search = policy.rewriteAddressSearch(url.search, get(), url.pathname);
-
-      if (url.search !== previous) {
-        history.replaceState(history.state, '', url);
-      }
-      lastUrl = currentUrl();
-    };
-
-    // @ts-ignore
-    if (!api.__ZUSTAND_QUERYSTRING_INIT__) {
-      // @ts-ignore
-      api.__ZUSTAND_QUERYSTRING_INIT__ = true;
-      let frame = 0;
-      const cb = () => {
-        // Scheduled before the read, so an unsubscribe during the read cancels it.
-        frame = requestAnimationFrame(cb);
-        readUrl();
-      };
-      const originalSubscribe = api.subscribe;
-      api.subscribe = (...args) => {
-        if (subscribers++ === 0) {
-          frame = requestAnimationFrame(cb);
-          if (writeOwed) armWrite();
-        }
-        const unsubscribe = originalSubscribe(...args);
-        let subscribed = true;
-        return () => {
-          if (subscribed && --subscribers === 0) {
-            cancelAnimationFrame(frame);
-            clearTimeout(writeTimer);
-          }
-          subscribed = false;
-          unsubscribe();
-        };
-      };
-    }
-    api.setState = withUrl(api.setState);
-    const initialized = policy.hydrate(new URL(window.location.href), state);
-    // Seed the owned keys from the initialized (URL-merged) state so that
-    // if the user's first action is clearing dynamic keys, they can still be removed.
-    policy.seedOwnedKeys(initialized, location.pathname);
-    api.getInitialState = () => initialized;
-    return initialized;
+    return bindBrowserStore(policy, createState, set, get, api);
   } else if (defaultedOptions.url) {
     const initialized = policy.hydrate(
       new URL(defaultedOptions.url, 'http://localhost'),

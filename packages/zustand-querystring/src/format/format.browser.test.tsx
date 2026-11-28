@@ -15,7 +15,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { page } from 'vitest/browser';
 import { create } from 'zustand';
-import { querystring } from '../middleware.js';
+import { querystring } from '../index.js';
 import { marked, createFormat as createMarkedFormat } from './marked.js';
 import { plain, createFormat as createPlainFormat } from './plain.js';
 import type { MarkedFormatOptions } from './marked.js';

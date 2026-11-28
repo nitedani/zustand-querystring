@@ -287,13 +287,13 @@ export const createStatePolicy = (
   // The state with the URL applied, as the store's creation applies it.
   const hydrate = (url: URL, state) => initialize(url, state, 'merge');
 
-  // What a navigation to address sets in current; the delta reads the pathname again, after the URL applied.
+  // What a navigation to address sets in current, or undefined when nothing; the delta reads the pathname again, after the URL applied.
   const applyNavigation = (
     current: Record<string, unknown>,
     address: { href: string; pathname: string },
   ) => {
     const next = initialize(new URL(address.href), current, 'keep');
-    return navigationChanges(
+    const changed = navigationChanges(
       current,
       next,
       address.pathname,
@@ -301,6 +301,7 @@ export const createStatePolicy = (
       urlStateOf,
       writeLinkSearch,
     );
+    return isEmpty(changed) ? undefined : changed;
   };
 
   // The search with this store's params rewritten for state.
