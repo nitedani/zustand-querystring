@@ -46,7 +46,6 @@ type WithQueryString<S, T> = Write<
 >;
 
 declare module 'zustand/vanilla' {
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   interface StoreMutators<S, A> {
     'zustand-querystring': WithQueryString<
       S,
