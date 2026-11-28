@@ -16,9 +16,9 @@ import { marked as markedFormat } from './format/marked.js';
 import type {
   QueryStringFormat,
   QueryStringFormatFor,
-  QueryStringParams,
 } from './format/types.js';
 import { getOwn, hasOwn, pickOwn, setOwn } from './own.js';
+import { createQueryEnvelope } from './query.js';
 
 export type {
   ParseContext,
@@ -397,70 +397,6 @@ const clearSelected = (state: object, selection: object) => {
   return cleared;
 };
 
-// The params of a search in order, as raw text; a param without a value has none.
-const splitSearch = (search: string) =>
-  search
-    .slice(search.startsWith('?') ? 1 : 0)
-    .split('&')
-    .filter(Boolean)
-    .map(param => {
-      const eqIndex = param.indexOf('=');
-      return eqIndex === -1
-        ? { param, key: param }
-        : {
-            param,
-            key: param.slice(0, eqIndex),
-            value: param.slice(eqIndex + 1),
-          };
-    });
-
-const parseSearchString = (search: string): QueryStringParams => {
-  const result: QueryStringParams = {};
-
-  splitSearch(search).forEach(({ key, value }) => {
-    if (value === undefined) return;
-    const values = getOwn(result, key);
-    if (values) values.push(value);
-    else setOwn(result, key, [value]);
-  });
-
-  return result;
-};
-
-// Writes the params into a search: an owned param takes its next value in place, or is removed; others stay as they are.
-const rewriteSearch = (
-  search: string,
-  owned: Set<string>,
-  params: QueryStringParams,
-) => {
-  const valuesToWrite = new Map(
-    Object.entries(params).map(([key, values]) => [key, [...values]]),
-  );
-  const result: string[] = [];
-
-  splitSearch(search).forEach(({ param, key }) => {
-    if (!owned.has(key)) {
-      // Not ours - keep as-is
-      result.push(param);
-      return;
-    }
-
-    // Our key - if we have values to write, take one from the front
-    const values = valuesToWrite.get(key);
-    if (values && values.length > 0) {
-      result.push(`${key}=${values.shift()}`);
-    }
-    // If no more values, skip (removed)
-  });
-
-  // Add remaining values at the end in stringify order (new additions)
-  valuesToWrite.forEach((values, key) => {
-    values.forEach(value => result.push(`${key}=${value}`));
-  });
-
-  return result.length ? '?' + result.join('&') : '';
-};
-
 type Instances = 'merge' | 'keep' | 'read';
 
 type MergeOptions = {
@@ -574,11 +510,15 @@ const queryStringImpl: QueryStringImpl = (fn, options?) => (set, get, api) => {
 
   // Cast format to full type - runtime checks ensure correct methods are called
   const format = defaultedOptions.format as QueryStringFormat;
-  const standalone = defaultedOptions.key === false;
-  const namespaceKey = defaultedOptions.prefix + defaultedOptions.key;
+  const envelope = createQueryEnvelope(
+    format,
+    defaultedOptions.key,
+    defaultedOptions.prefix,
+  );
   // A parsed key the state lacks is the store's own only in its namespace, under its prefix or in its select.
   const ownsNewKeys =
-    !standalone || Boolean(defaultedOptions.prefix || defaultedOptions.select);
+    !envelope.standalone ||
+    Boolean(defaultedOptions.prefix || defaultedOptions.select);
 
   const getSelectedState = (
     state,
@@ -614,41 +554,8 @@ const queryStringImpl: QueryStringImpl = (fn, options?) => (set, get, api) => {
     urlStateOf(initialState, pathname);
 
   // The URL state the format reads from this store's params in a search, with the pathname's defaults as type hints; null when there are none or the one param can't be read.
-  const readUrlState = (search: string, pathname: string) => {
-    const params = parseSearchString(search);
-    const initialState = urlDefaults(pathname);
-    if (standalone) {
-      // Standalone mode: filter by prefix and strip it from keys
-      let filteredParams = params;
-      if (defaultedOptions.prefix) {
-        filteredParams = {};
-        for (const [key, values] of Object.entries(params)) {
-          if (key.startsWith(defaultedOptions.prefix)) {
-            setOwn(
-              filteredParams,
-              key.slice(defaultedOptions.prefix.length),
-              values,
-            );
-          }
-        }
-      }
-      // Format handles all params with initialState for type inference
-      const result = format.parseStandalone(filteredParams, { initialState });
-      return Object.keys(result).length > 0 ? result : null;
-    } else {
-      // Namespaced mode: look for prefix + key directly
-      const values = getOwn(params, namespaceKey);
-      if (values && values.length > 0) {
-        try {
-          // Namespaced mode always has single value (not repeated keys)
-          return format.parse(values[0], { initialState });
-        } catch {
-          return null;
-        }
-      }
-      return null;
-    }
-  };
+  const readUrlState = (search: string, pathname: string) =>
+    envelope.readUrlState(search, urlDefaults(pathname));
 
   // The state with a store-shaped state applied, as a navigation or the store's creation applies a URL.
   const applyState = (
@@ -739,25 +646,6 @@ const queryStringImpl: QueryStringImpl = (fn, options?) => (set, get, api) => {
     );
   };
 
-  const toParams = (compacted: object): QueryStringParams => {
-    if (standalone) {
-      const params: QueryStringParams = {};
-      for (const [key, values] of Object.entries(
-        format.stringifyStandalone(compacted),
-      )) {
-        params[defaultedOptions.prefix + key] = values;
-      }
-      return params;
-    }
-    return Object.keys(compacted).length > 0
-      ? { [namespaceKey]: [format.stringify(compacted)] }
-      : {};
-  };
-
-  // The params this store writes for a state in URL shape.
-  const ownedKeys = (urlState: object) =>
-    new Set(standalone ? Object.keys(toParams(urlState)) : [namespaceKey]);
-
   const withDefaults = (state, partial) =>
     mergeWith({}, state, partial, (_objValue, srcValue) => {
       if (Array.isArray(srcValue)) {
@@ -783,18 +671,16 @@ const queryStringImpl: QueryStringImpl = (fn, options?) => (set, get, api) => {
   };
 
   // The search of a link to a URL state: the fields the sync policy writes, encoded like the store's own write, so a # in a value stays in the query.
-  const writeLinkUrl = (urlState: object): string => {
-    const { output } = compact(
-      urlState,
-      {},
-      defaultedOptions.syncNull,
-      defaultedOptions.syncUndefined,
-      Object.keys(urlState),
+  const writeLinkUrl = (urlState: object): string =>
+    envelope.writeLinkUrl(
+      compact(
+        urlState,
+        {},
+        defaultedOptions.syncNull,
+        defaultedOptions.syncUndefined,
+        Object.keys(urlState),
+      ).output,
     );
-    const url = new URL('http://localhost');
-    url.search = rewriteSearch('', new Set(), toParams(output));
-    return url.search;
-  };
 
   // Tells the paths, of those where whole and prev hold two distinct values of which one is opaque, at which prev's value writes the same search.
   const alikeIn =
@@ -924,7 +810,7 @@ const queryStringImpl: QueryStringImpl = (fn, options?) => (set, get, api) => {
         try {
           const urlState = readUrlState(search, pathname);
           // A namespaced reader that rejects its one param reads as none.
-          if (!urlState && !standalone && search) return unread;
+          if (!urlState && !envelope.standalone && search) return unread;
           const storeState = urlState ? map!.from(urlState, pathname) : {};
           const result = { rejected: false, live: false, exact: 0, passed: 0 };
           // The clicking store follows as a navigation applies a URL, on a copy; a new tab as its creation does, without writing into an instance.
@@ -1044,10 +930,6 @@ const queryStringImpl: QueryStringImpl = (fn, options?) => (set, get, api) => {
       };
     const state = createState(withUrl(set));
 
-    // Track previously managed URL keys so we can remove orphaned params
-    // when dynamic state keys disappear (e.g., filters reset from populated to {}).
-    let previouslyManagedKeys = new Set<string>();
-
     const currentUrl = () => location.pathname + location.search;
     // The URL this store last wrote or read; any other URL is a navigation.
     let lastUrl = currentUrl();
@@ -1091,17 +973,10 @@ const queryStringImpl: QueryStringImpl = (fn, options?) => (set, get, api) => {
         alikeIn(() => stateForUrl, defaults),
       );
       const previous = url.search;
-
-      const currentKeys = ownedKeys(stateForUrl);
-      // managedKeys = current keys ∪ previously managed keys
-      // This ensures that when dynamic keys disappear (e.g., filters: {} → no sub-keys),
-      // the old URL params are still recognized as ours and get removed.
-      const managedKeys = new Set([...currentKeys, ...previouslyManagedKeys]);
-      previouslyManagedKeys = currentKeys;
-      url.search = rewriteSearch(
+      url.search = envelope.rewriteAddressSearch(
         url.search,
-        managedKeys,
-        toParams(newCompacted),
+        stateForUrl,
+        newCompacted,
       );
 
       if (url.search !== previous) {
@@ -1144,11 +1019,9 @@ const queryStringImpl: QueryStringImpl = (fn, options?) => (set, get, api) => {
       state,
       'merge',
     );
-    // Seed previouslyManagedKeys from the initialized (URL-merged) state so that
+    // Seed the owned keys from the initialized (URL-merged) state so that
     // if the user's first action is clearing dynamic keys, they can still be removed.
-    previouslyManagedKeys = ownedKeys(
-      urlStateOf(initialized, location.pathname),
-    );
+    envelope.seedOwnedKeys(urlStateOf(initialized, location.pathname));
     api.getInitialState = () => initialized;
     return initialized;
   } else if (defaultedOptions.url) {
