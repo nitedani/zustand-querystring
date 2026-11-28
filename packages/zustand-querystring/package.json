@@ -85,6 +85,7 @@
   },
   "devDependencies": {
     "@types/lodash-es": "^4.17.12",
+    "@types/node": "^22.13.6",
     "@types/react": "^19.0.10",
     "@types/react-dom": "^19.0.4",
     "@vitejs/plugin-react": "^4.3.4",
@@ -92,10 +93,9 @@
     "@vitest/coverage-v8": "^4.0.14",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
-    "rimraf": "^6.0.1",
     "tsup": "^8.4.0",
     "typescript": "^5.8.2",
-    "vitest": "^4.0.12",
+    "vitest": "^4.0.14",
     "vitest-browser-react": "^2.0.2",
     "zustand": "^5.0.3"
   }
