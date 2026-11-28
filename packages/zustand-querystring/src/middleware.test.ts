@@ -7,6 +7,7 @@ import {
   querystring,
   type ParseContext,
   type QueryStringFormat,
+  type QueryStringParams,
 } from './middleware';
 import { marked } from './format/marked';
 import { plain, createFormat as createPlainFormat } from './format/plain';
@@ -651,7 +652,7 @@ describe('url option', () => {
     const presets = { eu: { region: 'EU' } };
     const create = () =>
       createStore<{ filters?: { region: string } }>()(
-        querystring(() => ({}), {
+        querystring<{ filters?: { region: string } }>(() => ({}), {
           url: '/report?preset=eu',
           map: {
             to: state => ({ preset: state.filters ? 'eu' : '' }),
@@ -1575,7 +1576,7 @@ describe('href', () => {
       const written = new Map<string, string[]>();
       const format = {
         ...json,
-        stringifyStandalone: (state: object) => {
+        stringifyStandalone: (state: object): QueryStringParams => {
           const id = idOf(state);
           if (!id) return {};
           const text = encodeURIComponent(JSON.stringify(id));
@@ -1623,7 +1624,7 @@ describe('href', () => {
     it('writes a passed value with a #, which the URL escapes for the reader', () => {
       const format = {
         ...json,
-        stringifyStandalone: (state: object) => {
+        stringifyStandalone: (state: object): QueryStringParams => {
           const id = idOf(state);
           return id ? { id: [JSON.stringify(id)] } : {};
         },
@@ -1760,7 +1761,7 @@ describe('href', () => {
       const names = Array.from({ length: 12 }, (_, i) => `facet${i}`);
       let writes = 0;
       const store = createStore<Record<string, string | number>>()(
-        querystring(
+        querystring<Record<string, string | number>>(
           () => ({
             ...Object.fromEntries(names.map(name => [name, 'all'])),
             page: 1,
@@ -1787,7 +1788,9 @@ describe('href', () => {
                 Object.fromEntries(
                   Object.entries(urlState).map(([name, value]) => [
                     name,
-                    name === 'page' ? value : (value as Facet).value,
+                    name === 'page'
+                      ? (value as number)
+                      : (value as Facet).value,
                   ]),
                 ),
             },
@@ -1823,9 +1826,10 @@ describe('href', () => {
           : {};
       const format = {
         ...json,
-        stringify: (state: object) => json.stringify(encode(state)),
+        stringify: (state: object) =>
+          json.stringify(encode(state as Record<string, Revision>)),
         stringifyStandalone: (state: object) =>
-          json.stringifyStandalone(encode(state)),
+          json.stringifyStandalone(encode(state as Record<string, Revision>)),
       };
       const create = (url: string) =>
         createStore<{ revision: number }>()(
@@ -2045,7 +2049,7 @@ describe('href', () => {
             }
           : state;
       const store = createStore<{ tags: string[]; page: number }>()(
-        querystring(() => ({ tags: [], page: 1 }), {
+        querystring(() => ({ tags: [] as string[], page: 1 }), {
           url: '/list',
           key,
           format: {
@@ -2100,8 +2104,10 @@ describe('href', () => {
         key,
         format: {
           ...json,
-          stringify: state => json.stringify(encode(state)),
-          stringifyStandalone: state => json.stringifyStandalone(encode(state)),
+          stringify: state =>
+            json.stringify(encode(state as Record<string, unknown>)),
+          stringifyStandalone: state =>
+            json.stringifyStandalone(encode(state as Record<string, unknown>)),
         },
         map: {
           to: ({ prices, fractional }) => ({
@@ -2163,11 +2169,16 @@ describe('href', () => {
       const options = {
         key,
         format: {
-          stringify: state => json.stringify(encode(state)),
-          parse: (value, ctx) => decode(json.parse(value, ctx)),
-          stringifyStandalone: state => json.stringifyStandalone(encode(state)),
+          stringify: state =>
+            json.stringify(encode(state as Record<string, unknown>)),
+          parse: (value, ctx) =>
+            decode(json.parse(value, ctx) as Record<string, unknown>),
+          stringifyStandalone: state =>
+            json.stringifyStandalone(encode(state as Record<string, unknown>)),
           parseStandalone: (params, ctx) =>
-            decode(json.parseStandalone(params, ctx)),
+            decode(
+              json.parseStandalone(params, ctx) as Record<string, unknown>,
+            ),
         },
         map: {
           to: ({ prices, fractional }) => ({
@@ -2231,9 +2242,13 @@ describe('href', () => {
           format: {
             ...json,
             stringifyStandalone: state =>
-              json.stringifyStandalone(encode(state)),
+              json.stringifyStandalone(
+                encode(state as Record<string, unknown>),
+              ),
             parseStandalone: (params, ctx) =>
-              decode(json.parseStandalone(params, ctx)),
+              decode(
+                json.parseStandalone(params, ctx) as Record<string, unknown>,
+              ),
           },
           map: {
             to: ({ segment, page }) => ({
@@ -2269,7 +2284,9 @@ describe('href', () => {
           format: {
             ...json,
             parseStandalone: (params, ctx) => {
-              const state = json.parseStandalone(params, ctx);
+              const state = json.parseStandalone(params, ctx) as {
+                page?: number;
+              };
               if (state.page === 1) throw new Error('page 1 is implicit');
               return state;
             },
@@ -2315,7 +2332,7 @@ describe('href', () => {
               from: urlState => {
                 const category = urlState[field];
                 return typeof category === 'string' && category in urlState
-                  ? { [field]: category, amount: urlState[category] }
+                  ? { [field]: category, amount: urlState[category] as number }
                   : {};
               },
             },
@@ -2749,12 +2766,12 @@ describe('href', () => {
     ...json,
     parse: (value: string, ctx?: ParseContext) => {
       const state = json.parse(value, ctx);
-      check(state);
+      check(state as Record<string, unknown>);
       return state;
     },
     parseStandalone: (params: Record<string, string[]>, ctx: ParseContext) => {
       const state = json.parseStandalone(params, ctx);
-      check(state);
+      check(state as Record<string, unknown>);
       return state;
     },
   });
@@ -2861,11 +2878,11 @@ describe('href', () => {
             map: {
               to: state => state,
               from: ({ page, ...rest }) => ({
-                ...rest,
+                ...(rest as Partial<State>),
                 ...(page !== undefined &&
                 (rest.mode !== undefined ||
                   (rest.account !== undefined && rest.currency !== undefined))
-                  ? { page }
+                  ? { page: page as number }
                   : {}),
               }),
             },
@@ -3076,8 +3093,10 @@ describe('href', () => {
         map: {
           to: ({ filter, page }) => ({ search: filter.search, page }),
           from: ({ search, page }) => ({
-            ...(search === undefined ? {} : { filter: { search } }),
-            ...(page === undefined ? {} : { page }),
+            ...(search === undefined
+              ? {}
+              : { filter: { search: search as string } }),
+            ...(page === undefined ? {} : { page: page as number }),
           }),
         },
       }),
@@ -3205,9 +3224,13 @@ describe('href', () => {
         key,
         format: {
           ...json,
-          parse: (value, ctx) => restore(json.parse(value, ctx), ctx),
+          parse: (value, ctx) =>
+            restore(json.parse(value, ctx) as Record<string, unknown>, ctx!),
           parseStandalone: (params, ctx) =>
-            restore(json.parseStandalone(params, ctx), ctx),
+            restore(
+              json.parseStandalone(params, ctx) as Record<string, unknown>,
+              ctx,
+            ),
         },
         map: {
           to: ({ id }, pathname) => ({
@@ -3525,7 +3548,7 @@ describe('href', () => {
 
     const href = create('/results').href('/results', {
       filters: { tag: undefined },
-    });
+    } as { filters: { region: string; tag?: string } });
     expect(href).toBe('/results?filters.tag=undefined');
     expect(create(href).getState()).toStrictEqual({
       filters: { region: 'EU', tag: undefined },
@@ -3535,14 +3558,17 @@ describe('href', () => {
   it('gives a map a passed undefined, which it can write as a value that clears a filter', () => {
     const create = (url: string) =>
       createStore<{ filter: { status?: string } }>()(
-        querystring(() => ({ filter: {} }), {
+        querystring<{ filter: { status?: string } }>(() => ({ filter: {} }), {
           url,
           map: {
             to: ({ filter }) => ({ status: filter.status ?? 'none' }),
             from: ({ status }) =>
               status === undefined
                 ? {}
-                : { filter: status === 'none' ? {} : { status } },
+                : {
+                    filter:
+                      status === 'none' ? {} : { status: status as string },
+                  },
           },
         }),
       );
@@ -3610,10 +3636,11 @@ describe('href', () => {
       const store = create('/list');
       store.setState({ filter: { search: 'paid', sort: 'name' } });
 
-      expect(store.href('/target', { filter: { search: undefined } })).toBe(
-        '/target',
-      );
-      const cleared = store.href('/target', { filter: {} });
+      type Filter = { search?: string; sort: string };
+      expect(
+        store.href('/target', { filter: { search: undefined } as Filter }),
+      ).toBe('/target');
+      const cleared = store.href('/target', { filter: {} as Filter });
       expect(create(cleared).getState().filter).toStrictEqual({});
     },
   );
@@ -3642,9 +3669,11 @@ describe('href', () => {
     expect(create(href).getState()).toStrictEqual({
       filters: { shown: 'open', localSort: 'oldest' },
     });
-    expect(create('/review').href('/report', { filters: {} })).toBe(
-      '/report?filters=.',
-    );
+    expect(
+      create('/review').href('/report', {
+        filters: {} as { shown?: string; localSort: string },
+      }),
+    ).toBe('/report?filters=.');
   });
 
   it('with select, leaves out an object none of whose fields are selected', () => {

@@ -2564,7 +2564,10 @@ describe('navigation', () => {
         map: {
           to: state => ({ id: state.panel.item.read() }),
           from: urlState => ({
-            panel: { item: new Item(urlState.id as number) },
+            panel: { item: new Item(urlState.id as number) } as {
+              item: Item;
+              label: string;
+            },
           }),
         },
       }),
@@ -2836,7 +2839,10 @@ describe('navigation', () => {
               from: ({ page }) =>
                 page === undefined
                   ? {}
-                  : { page: page as number, results: new Results(page) },
+                  : {
+                      page: page as number,
+                      results: new Results(page as number),
+                    },
             },
           }),
         );
@@ -2999,7 +3005,10 @@ describe('navigation', () => {
           from: ({ page }) =>
             page === undefined
               ? {}
-              : { page: page as number, layout: new Layout(page > 1 ? 3 : 1) },
+              : {
+                  page: page as number,
+                  layout: new Layout((page as number) > 1 ? 3 : 1),
+                },
         },
       }),
     );
@@ -3801,13 +3810,15 @@ describe('href', () => {
 
   it('with a map that writes an unset filter field as a value, a link passing undefined clears it on a click', async () => {
     const useStore = create<{ filter: { status?: string } }>()(
-      querystring(() => ({ filter: {} }), {
+      querystring<{ filter: { status?: string } }>(() => ({ filter: {} }), {
         map: {
           to: ({ filter }) => ({ status: filter.status ?? 'none' }),
           from: ({ status }) =>
             status === undefined
               ? {}
-              : { filter: status === 'none' ? {} : { status } },
+              : {
+                  filter: status === 'none' ? {} : { status: status as string },
+                },
         },
       }),
     );
@@ -3886,7 +3897,13 @@ describe('href', () => {
       filters: { ...state.filters, query: 'open', localSort: 'oldest' },
     }));
 
-    window.history.pushState({}, '', useStore.href('/report', { filters: {} }));
+    window.history.pushState(
+      {},
+      '',
+      useStore.href('/report', {
+        filters: {} as ReturnType<typeof useStore.getState>['filters'],
+      }),
+    );
     await settle();
     unsubscribe();
 
