@@ -26,7 +26,7 @@ interface CreateStoreOptions {
 export const createStore = (options: CreateStoreOptions) =>
   create<Store>()(
     querystring(
-      immer((set, get) => ({
+      immer((set) => ({
         count: 0,
         incrementCount: () =>
           set((state) => {

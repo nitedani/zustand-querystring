@@ -106,6 +106,88 @@ const defaultMarkedOptions = {
   datePrefix: "D",
 };
 
+// The option inputs, one Group per row.
+type OptionRow<K extends string> = {
+  mt?: "sm";
+  fields: { key: K; label: string; required?: boolean }[];
+};
+
+const PLAIN_OPTION_ROWS: OptionRow<keyof SettingsState["plainOptions"]>[] = [
+  {
+    fields: [
+      { key: "entrySeparator", label: "Entry Separator", required: true },
+      { key: "nestingSeparator", label: "Nesting Separator", required: true },
+      { key: "escapeChar", label: "Escape Char", required: true },
+      { key: "arraySeparator", label: "Array Separator", required: true },
+    ],
+  },
+  {
+    mt: "sm",
+    fields: [
+      { key: "nullString", label: "Null String" },
+      { key: "undefinedString", label: "Undefined String" },
+    ],
+  },
+  {
+    fields: [
+      { key: "infinityString", label: "Infinity String" },
+      { key: "negativeInfinityString", label: "-Infinity String" },
+      { key: "nanString", label: "NaN String" },
+    ],
+  },
+];
+
+const MARKED_OPTION_ROWS: OptionRow<keyof SettingsState["markedOptions"]>[] = [
+  {
+    fields: [
+      { key: "typeObject", label: "Type Object", required: true },
+      { key: "typeArray", label: "Type Array", required: true },
+      { key: "typeString", label: "Type String", required: true },
+      { key: "typePrimitive", label: "Type Primitive", required: true },
+    ],
+  },
+  {
+    mt: "sm",
+    fields: [
+      { key: "separator", label: "Separator", required: true },
+      { key: "terminator", label: "Terminator", required: true },
+      { key: "escapeChar", label: "Escape Char", required: true },
+      { key: "datePrefix", label: "Date Prefix", required: true },
+    ],
+  },
+];
+
+function OptionRows<O extends Record<string, string>>({
+  rows,
+  values,
+  onChange,
+}: {
+  rows: OptionRow<Extract<keyof O, string>>[];
+  values: O;
+  onChange: (options: Partial<O>) => void;
+}) {
+  return (
+    <>
+      {rows.map((row, i) => (
+        <Group key={i} grow align="flex-start" mt={row.mt}>
+          {row.fields.map(({ key, label, required }, j) => (
+            <TextInput
+              key={j}
+              label={label}
+              value={values[key]}
+              onChange={(e) =>
+                onChange({ [key]: e.target.value } as Partial<O>)
+              }
+              size="xs"
+              error={required ? !values[key] : undefined}
+            />
+          ))}
+        </Group>
+      ))}
+    </>
+  );
+}
+
 const useSettings = create<SettingsState>()(
   querystring(
     (set) => ({
@@ -177,7 +259,6 @@ const initialState = {
   dynamicFilters: {} as Record<string, (string | number)[]>,
 };
 
-type FormatType = "marked" | "plain" | "json";
 type ModeType = "namespaced" | "standalone";
 
 function createPlaygroundStore(
@@ -427,183 +508,17 @@ export function Playground() {
             />
 
             {formatType === "plain" ? (
-              <>
-                <Group grow align="flex-start">
-                  <TextInput
-                    label="Entry Separator"
-                    value={plainOptions.entrySeparator}
-                    onChange={(e) =>
-                      settings.setPlainOptions({
-                        entrySeparator: e.target.value,
-                      })
-                    }
-                    size="xs"
-                    error={!plainOptions.entrySeparator}
-                  />
-                  <TextInput
-                    label="Nesting Separator"
-                    value={plainOptions.nestingSeparator}
-                    onChange={(e) =>
-                      settings.setPlainOptions({
-                        nestingSeparator: e.target.value,
-                      })
-                    }
-                    size="xs"
-                    error={!plainOptions.nestingSeparator}
-                  />
-                  <TextInput
-                    label="Escape Char"
-                    value={plainOptions.escapeChar}
-                    onChange={(e) =>
-                      settings.setPlainOptions({ escapeChar: e.target.value })
-                    }
-                    size="xs"
-                    error={!plainOptions.escapeChar}
-                  />
-                  <TextInput
-                    label="Array Separator"
-                    value={plainOptions.arraySeparator}
-                    onChange={(e) =>
-                      settings.setPlainOptions({
-                        arraySeparator: e.target.value,
-                      })
-                    }
-                    size="xs"
-                    error={!plainOptions.arraySeparator}
-                  />
-                </Group>
-                <Group grow align="flex-start" mt="sm">
-                  <TextInput
-                    label="Null String"
-                    value={plainOptions.nullString}
-                    onChange={(e) =>
-                      settings.setPlainOptions({ nullString: e.target.value })
-                    }
-                    size="xs"
-                  />
-                  <TextInput
-                    label="Undefined String"
-                    value={plainOptions.undefinedString}
-                    onChange={(e) =>
-                      settings.setPlainOptions({
-                        undefinedString: e.target.value,
-                      })
-                    }
-                    size="xs"
-                  />
-                </Group>
-                <Group grow align="flex-start">
-                  <TextInput
-                    label="Infinity String"
-                    value={plainOptions.infinityString}
-                    onChange={(e) =>
-                      settings.setPlainOptions({
-                        infinityString: e.target.value,
-                      })
-                    }
-                    size="xs"
-                  />
-                  <TextInput
-                    label="-Infinity String"
-                    value={plainOptions.negativeInfinityString}
-                    onChange={(e) =>
-                      settings.setPlainOptions({
-                        negativeInfinityString: e.target.value,
-                      })
-                    }
-                    size="xs"
-                  />
-                  <TextInput
-                    label="NaN String"
-                    value={plainOptions.nanString}
-                    onChange={(e) =>
-                      settings.setPlainOptions({ nanString: e.target.value })
-                    }
-                    size="xs"
-                  />
-                </Group>
-              </>
+              <OptionRows
+                rows={PLAIN_OPTION_ROWS}
+                values={plainOptions}
+                onChange={settings.setPlainOptions}
+              />
             ) : (
-              <>
-                <Group grow align="flex-start">
-                  <TextInput
-                    label="Type Object"
-                    value={markedOptions.typeObject}
-                    onChange={(e) =>
-                      settings.setMarkedOptions({ typeObject: e.target.value })
-                    }
-                    size="xs"
-                    error={!markedOptions.typeObject}
-                  />
-                  <TextInput
-                    label="Type Array"
-                    value={markedOptions.typeArray}
-                    onChange={(e) =>
-                      settings.setMarkedOptions({ typeArray: e.target.value })
-                    }
-                    size="xs"
-                    error={!markedOptions.typeArray}
-                  />
-                  <TextInput
-                    label="Type String"
-                    value={markedOptions.typeString}
-                    onChange={(e) =>
-                      settings.setMarkedOptions({ typeString: e.target.value })
-                    }
-                    size="xs"
-                    error={!markedOptions.typeString}
-                  />
-                  <TextInput
-                    label="Type Primitive"
-                    value={markedOptions.typePrimitive}
-                    onChange={(e) =>
-                      settings.setMarkedOptions({
-                        typePrimitive: e.target.value,
-                      })
-                    }
-                    size="xs"
-                    error={!markedOptions.typePrimitive}
-                  />
-                </Group>
-                <Group grow align="flex-start" mt="sm">
-                  <TextInput
-                    label="Separator"
-                    value={markedOptions.separator}
-                    onChange={(e) =>
-                      settings.setMarkedOptions({ separator: e.target.value })
-                    }
-                    size="xs"
-                    error={!markedOptions.separator}
-                  />
-                  <TextInput
-                    label="Terminator"
-                    value={markedOptions.terminator}
-                    onChange={(e) =>
-                      settings.setMarkedOptions({ terminator: e.target.value })
-                    }
-                    size="xs"
-                    error={!markedOptions.terminator}
-                  />
-                  <TextInput
-                    label="Escape Char"
-                    value={markedOptions.escapeChar}
-                    onChange={(e) =>
-                      settings.setMarkedOptions({ escapeChar: e.target.value })
-                    }
-                    size="xs"
-                    error={!markedOptions.escapeChar}
-                  />
-                  <TextInput
-                    label="Date Prefix"
-                    value={markedOptions.datePrefix}
-                    onChange={(e) =>
-                      settings.setMarkedOptions({ datePrefix: e.target.value })
-                    }
-                    size="xs"
-                    error={!markedOptions.datePrefix}
-                  />
-                </Group>
-              </>
+              <OptionRows
+                rows={MARKED_OPTION_ROWS}
+                values={markedOptions}
+                onChange={settings.setMarkedOptions}
+              />
             )}
           </>
         )}
