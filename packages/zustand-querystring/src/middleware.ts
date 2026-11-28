@@ -1,14 +1,8 @@
 import {
-  isDate,
   isEmpty,
   isEqual,
-  isEqualWith,
-  isMap,
   isObjectLike,
   isPlainObject,
-  isRegExp,
-  isSet,
-  isTypedArray,
   mergeWith,
 } from 'lodash-es';
 import { StateCreator, StoreMutatorIdentifier } from 'zustand/vanilla';
@@ -17,6 +11,14 @@ import type {
   QueryStringFormat,
   QueryStringFormatFor,
 } from './format/types.js';
+import {
+  alikeIn,
+  compact,
+  diff,
+  navigationChanges,
+  pickFields,
+  sameData,
+} from './changes.js';
 import { getOwn, hasOwn, pickOwn, setOwn } from './own.js';
 import { createQueryEnvelope } from './query.js';
 
@@ -106,210 +108,6 @@ type QueryStringImpl = <T>(
   options?: QueryStringOptions<T>,
 ) => StateCreator<T, [], []>;
 
-// The fields of source that any of the masks holds, down to where one of them holds a whole value; source itself when that is all of it.
-const pickFields = (source: object, masks: object[]): object => {
-  const picked = {};
-  let all = true;
-  for (const key of Object.keys(source)) {
-    const fields = masks.filter(m => hasOwn(m, key)).map(m => m[key] as object);
-    if (!fields.length) {
-      all = false;
-      continue;
-    }
-    const value =
-      isPlainObject(source[key]) &&
-      fields.every(f => isPlainObject(f) && !isEmpty(f))
-        ? pickFields(source[key], fields)
-        : source[key];
-    if (value !== source[key]) all = false;
-    setOwn(picked, key, value);
-  }
-  return all ? source : picked;
-};
-
-// A value whose class can hold state that deep equality doesn't see: an instance of a user class, or of a subclass of a built-in one.
-const isOpaque = (value: unknown) => {
-  if (!isObjectLike(value)) return false;
-  let depth = 0;
-  for (let p = Object.getPrototypeOf(value); p; p = Object.getPrototypeOf(p))
-    depth++;
-  // A built-in's own instances have this many prototypes, in any realm.
-  const builtIn = isTypedArray(value)
-    ? 3
-    : Array.isArray(value) ||
-        isDate(value) ||
-        isRegExp(value) ||
-        isMap(value) ||
-        isSet(value)
-      ? 2
-      : 1;
-  return depth > builtIn;
-};
-
-// Deep equality of data. For two distinct values of which one is opaque, opaque() decides, or their visible data when it returns undefined.
-const sameData = (a: unknown, b: unknown, opaque: () => boolean | undefined) =>
-  isEqualWith(a, b, (x, y) =>
-    x !== y && (isOpaque(x) || isOpaque(y)) ? opaque() : undefined,
-  );
-
-// The items that can be swapped together without a change, as same tells: all of them, or each that still can after the ones before it.
-const unseen = <T>(items: T[], same: (swapped: T[]) => boolean): T[] => {
-  if (items.length > 1 && same(items)) return items;
-  const kept: T[] = [];
-  for (const item of items) if (same([...kept, item])) kept.push(item);
-  return kept;
-};
-
-// Tells which of the paths hold the same value, as the store's writer does.
-type Alike = (paths: string[][]) => string[][];
-
-// Whether two values are the same data. Two distinct values of which one is opaque are told apart by the store's writer: their path is noted in met and they count as another value until it tells.
-// With visible, the writer is asked only where their visible data are alike; without met, their visible data decide.
-const sameField = (
-  value: unknown,
-  before: unknown,
-  path: string[],
-  met: string[][] | undefined,
-  visible: boolean,
-) => {
-  let opaque = false;
-  const same = sameData(value, before, () => {
-    opaque = true;
-    return visible ? undefined : true;
-  });
-  if (same && opaque && met) met.push(path);
-  return same && !(opaque && met);
-};
-
-// Leaves out of changed the paths, of those noted in met, that alike tells hold the same value.
-const withoutAlike = (changed: object, met: string[][], alike?: Alike) => {
-  if (alike && met.length)
-    for (const path of alike(met)) deleteIn(changed, path);
-  return changed;
-};
-
-// What the address bar writes of a state: the fields that differ from the initial state's, as the sync policy writes them.
-export const compact = (
-  newState: object,
-  initialState: object,
-  syncNull = false,
-  syncUndefined = false,
-  // Keys kept even at their initial value; nothing inside them is compared.
-  forced: string[] = [],
-  alike?: Alike,
-) => {
-  const met: string[][] = [];
-  // Each object of newState being walked and the one it is compared with, so a cycle ends where it closes.
-  const active = new Map<object, object>();
-  const walk = (
-    newState: object,
-    initialState: object,
-    forced: string[],
-    path: string[],
-  ) => {
-    const output = {};
-    Object.keys(newState).forEach(key => {
-      const newValue = newState[key];
-      const initialValue = initialState[key];
-      const isForced = forced.includes(key);
-      const noted = met.length;
-
-      if (
-        typeof newValue !== 'function' &&
-        (isForced ||
-          !sameField(
-            newValue,
-            initialValue,
-            [...path, key],
-            alike && met,
-            true,
-          )) &&
-        (syncNull || newValue !== null) &&
-        (syncUndefined || newValue !== undefined)
-      ) {
-        const isPlain =
-          typeof newValue === 'object' &&
-          newValue !== null &&
-          !Array.isArray(newValue) &&
-          newValue.constructor === Object;
-
-        if (isPlain && isForced) {
-          if (active.has(newValue)) {
-            output[key] = newValue;
-            return;
-          }
-          active.set(newValue, {});
-          const fields = walk(newValue, {}, Object.keys(newValue), [
-            ...path,
-            key,
-          ]);
-          active.delete(newValue);
-          // An object none of whose fields is written is left out too, unless it is empty.
-          if (!isEmpty(fields) || isEmpty(newValue)) {
-            output[key] = fields;
-          }
-        } else if (
-          isPlain &&
-          initialValue &&
-          typeof initialValue === 'object'
-        ) {
-          // Its fields note their own paths, so met holds no path inside another.
-          met.length = noted;
-          if (active.has(newValue)) {
-            // The same pair is compared further out; another pair is written whole.
-            if (active.get(newValue) !== initialValue) output[key] = newValue;
-            return;
-          }
-          active.set(newValue, initialValue);
-          const fields = walk(newValue, initialValue, [], [...path, key]);
-          active.delete(newValue);
-          // An empty object over a non-empty default is kept, so a cleared filter stays cleared.
-          if (!isEmpty(fields) || isEmpty(newValue)) {
-            output[key] = fields;
-          }
-        } else {
-          output[key] = newValue;
-        }
-      }
-    });
-    return output;
-  };
-  return {
-    output: withoutAlike(walk(newState, initialState, forced, []), met, alike),
-  };
-};
-
-// The fields of next that prev lacks or holds another value for: with deep, down to the fields of a plain object.
-const diff = (next: object, prev: object, deep: boolean, alike: Alike) => {
-  const met: string[][] = [];
-  const walk = (next: object, prev: object, path: string[]) => {
-    const changed = {};
-    for (const key of Object.keys(next)) {
-      const value = next[key];
-      const before = prev[key];
-      const has = before !== undefined || hasOwn(prev, key);
-      if (has && Object.is(value, before)) continue;
-      if (
-        deep &&
-        isPlainObject(value) &&
-        !isEmpty(value) &&
-        isObjectLike(before) &&
-        !Array.isArray(before)
-      ) {
-        const fields = walk(value, before, [...path, key]);
-        if (!isEmpty(fields)) setOwn(changed, key, fields);
-      } else if (
-        !has ||
-        !sameField(value, before, [...path, key], met, false)
-      ) {
-        setOwn(changed, key, value);
-      }
-    }
-    return changed;
-  };
-  return withoutAlike(walk(next, prev, []), met, alike);
-};
-
 // A partial state leaves out an object none of whose fields are selected, unless it is empty.
 const translateSelectionToState = <T>(
   selection: DeepSelect<T>,
@@ -347,38 +145,6 @@ const holdsFunction = (value: unknown, seen = new Set<unknown>()): boolean => {
   if (!isPlainObject(value) || seen.has(value)) return false;
   seen.add(value);
   return Object.values(value as object).some(v => holdsFunction(v, seen));
-};
-
-// The value at a path of own keys, or undefined where the path leaves the objects.
-const getIn = (state: unknown, path: string[]) =>
-  path.reduce<unknown>(
-    (value, key) =>
-      isObjectLike(value)
-        ? getOwn(value as Record<string, unknown>, key)
-        : undefined,
-    state,
-  );
-
-// A copy of state with value at a path of own keys, copying the objects along it.
-const setIn = (
-  state: Record<string, any>,
-  [key, ...rest]: string[],
-  value: unknown,
-): object => {
-  const copy = { ...state };
-  setOwn(
-    copy,
-    key,
-    rest.length ? setIn(getOwn(state, key), rest, value) : value,
-  );
-  return copy;
-};
-
-// Deletes the field at a path of own keys, and each object that leaves empty.
-const deleteIn = (state: Record<string, any>, [key, ...rest]: string[]) => {
-  const inner = getOwn(state, key);
-  if (rest.length) deleteIn(inner, rest);
-  if (!rest.length || isEmpty(inner)) delete state[key];
 };
 
 // The object without the fields a selection syncs; its other fields and its actions stay.
@@ -607,45 +373,6 @@ const queryStringImpl: QueryStringImpl = (fn, options?) => (set, get, api) => {
     }
   };
 
-  // What a navigation to next sets in current: only changed keys, so the others keep their references; an opaque value whose visible data stay alike is kept when the store writes the same URL with it.
-  const navigationChanges = (
-    current: Record<string, unknown>,
-    next: object,
-    pathname: string,
-  ) => {
-    const met: string[][] = [];
-    const changed = pickOwn(next, (value, key) =>
-      hasOwn(current, key)
-        ? !sameField(value, current[key], [key], met, true)
-        : ownsNewKeys,
-    );
-    let whole: object | undefined;
-    // A key the URL state is the same without, like one map.from derives, can't be compared by the URL: it is set. A writer that throws without the key writes it.
-    const reachesUrl = ([key]: string[]) => {
-      try {
-        return !sameData(
-          urlStateOf(
-            pickOwn(next, (_value, name) => name !== key),
-            pathname,
-          ),
-          (whole ??= urlStateOf(next, pathname)),
-          () => undefined,
-        );
-      } catch {
-        return true;
-      }
-    };
-    return withoutAlike(
-      changed,
-      met.filter(reachesUrl),
-      alikeIn(
-        () => next,
-        current,
-        state => writeLinkUrl(urlStateOf(state, pathname)),
-      ),
-    );
-  };
-
   const withDefaults = (state, partial) =>
     mergeWith({}, state, partial, (_objValue, srcValue) => {
       if (Array.isArray(srcValue)) {
@@ -679,29 +406,8 @@ const queryStringImpl: QueryStringImpl = (fn, options?) => (set, get, api) => {
         defaultedOptions.syncNull,
         defaultedOptions.syncUndefined,
         Object.keys(urlState),
-      ).output,
+      ),
     );
-
-  // Tells the paths, of those where whole and prev hold two distinct values of which one is opaque, at which prev's value writes the same search.
-  const alikeIn =
-    (whole: () => object, prev: object, write = writeLinkUrl): Alike =>
-    paths => {
-      let search: string | undefined;
-      return unseen(paths, swapped => {
-        try {
-          return (
-            write(
-              swapped.reduce(
-                (state, path) => setIn(state, path, getIn(prev, path)),
-                whole(),
-              ),
-            ) === (search ??= write(whole()))
-          );
-        } catch {
-          return false;
-        }
-      });
-    };
 
   // @ts-ignore - typed via StoreMutators augmentation
   api.href = (pathname: string, passed: object = {}) => {
@@ -952,7 +658,14 @@ const queryStringImpl: QueryStringImpl = (fn, options?) => (set, get, api) => {
       if (subscribers > 0) armWrite();
       const current = get() as Record<string, unknown>;
       const next = initialize(new URL(location.href), current, 'keep');
-      const changed = navigationChanges(current, next, location.pathname);
+      const changed = navigationChanges(
+        current,
+        next,
+        location.pathname,
+        ownsNewKeys,
+        urlStateOf,
+        writeLinkUrl,
+      );
       if (!isEmpty(changed)) set(changed as Parameters<typeof set>[0]);
     };
 
@@ -964,13 +677,13 @@ const queryStringImpl: QueryStringImpl = (fn, options?) => (set, get, api) => {
       const url = new URL(window.location.href);
       const stateForUrl = urlStateOf(get(), url.pathname);
       const defaults = urlDefaults(url.pathname);
-      const { output: newCompacted } = compact(
+      const newCompacted = compact(
         stateForUrl,
         defaults,
         defaultedOptions.syncNull,
         defaultedOptions.syncUndefined,
         urlSetKeys,
-        alikeIn(() => stateForUrl, defaults),
+        alikeIn(() => stateForUrl, defaults, writeLinkUrl),
       );
       const previous = url.search;
       url.search = envelope.rewriteAddressSearch(

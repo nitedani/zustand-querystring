@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { createContext, runInContext } from 'node:vm';
 import { createStore } from 'zustand/vanilla';
-import { compact } from './middleware.js';
+import { compact } from './changes.js';
 import { createMap, querystring, type ParseContext } from './index.js';
 import { marked } from './format/marked.js';
 import { plain, createFormat as createPlainFormat } from './format/plain.js';
@@ -12,7 +12,7 @@ describe('compact', () => {
     const initialState = { a: 1, b: 2, c: 3 };
     const newState = { a: 1, b: 5, c: 3 };
     const result = compact(newState, initialState);
-    expect(result.output).toEqual({ b: 5 });
+    expect(result).toEqual({ b: 5 });
   });
 
   it('should handle nested objects inside class instances', () => {
@@ -31,7 +31,7 @@ describe('compact', () => {
     const result = compact(newState, initialState);
 
     // Class instances are atomic - different metadata means whole instance is included
-    expect(result.output).toEqual({ user: user2 });
+    expect(result).toEqual({ user: user2 });
   });
 
   it('should strip null by default (syncNull=false)', () => {
@@ -39,7 +39,7 @@ describe('compact', () => {
     const newState = { name: null, age: 30 };
     const result = compact(newState, initialState);
     // With syncNull=false (default), null values are not synced
-    expect(result.output).toEqual({});
+    expect(result).toEqual({});
   });
 
   it('should sync null when syncNull=true', () => {
@@ -47,14 +47,14 @@ describe('compact', () => {
     const newState = { name: null, age: 30 };
     const result = compact(newState, initialState, true, false);
     // With syncNull=true, null is synced when it differs from initial
-    expect(result.output).toEqual({ name: null });
+    expect(result).toEqual({ name: null });
   });
 
   it('should preserve null in nested objects when syncNull=true', () => {
     const initialState = { user: { name: 'John', email: 'john@example.com' } };
     const newState = { user: { name: 'John', email: null } };
     const result = compact(newState, initialState, true);
-    expect(result.output).toEqual({ user: { email: null } });
+    expect(result).toEqual({ user: { email: null } });
   });
 
   it('should strip undefined by default (syncUndefined=false)', () => {
@@ -62,7 +62,7 @@ describe('compact', () => {
     const newState = { a: 1, b: undefined };
     const result = compact(newState, initialState);
     // With syncUndefined=false (default), undefined values are not synced
-    expect(result.output).toEqual({});
+    expect(result).toEqual({});
   });
 
   it('should sync undefined when syncUndefined=true', () => {
@@ -70,7 +70,7 @@ describe('compact', () => {
     const newState = { a: 1, b: undefined };
     const result = compact(newState, initialState, false, true);
     // With syncUndefined=true, undefined is synced when it differs from initial
-    expect(result.output).toEqual({ b: undefined });
+    expect(result).toEqual({ b: undefined });
   });
 
   it('should handle undefined in initial state', () => {
@@ -78,14 +78,14 @@ describe('compact', () => {
     const newState = { a: 1, b: undefined };
     const result = compact(newState, initialState);
     // Same as initial, should not be synced
-    expect(result.output).toEqual({});
+    expect(result).toEqual({});
   });
 
   it('should remove function values', () => {
     const initialState = { a: 1, b: () => {} };
     const newState = { a: 5, b: () => {} };
     const result = compact(newState, initialState);
-    expect(result.output).toEqual({ a: 5 });
+    expect(result).toEqual({ a: 5 });
   });
 
   it('should handle nested objects', () => {
@@ -98,14 +98,14 @@ describe('compact', () => {
       count: 0,
     };
     const result = compact(newState, initialState);
-    expect(result.output).toEqual({ user: { name: 'Jane' } });
+    expect(result).toEqual({ user: { name: 'Jane' } });
   });
 
   it('should handle arrays', () => {
     const initialState = { items: [1, 2, 3], count: 0 };
     const newState = { items: [1, 2, 4], count: 0 };
     const result = compact(newState, initialState);
-    expect(result.output).toEqual({ items: [1, 2, 4] });
+    expect(result).toEqual({ items: [1, 2, 4] });
   });
 
   it('should remove empty nested objects', () => {
@@ -118,7 +118,7 @@ describe('compact', () => {
       count: 5,
     };
     const result = compact(newState, initialState);
-    expect(result.output).toEqual({});
+    expect(result).toEqual({});
   });
 
   it('should handle deeply nested changes', () => {
@@ -131,21 +131,21 @@ describe('compact', () => {
       x: 10,
     };
     const result = compact(newState, initialState);
-    expect(result.output).toEqual({ a: { b: { c: { d: 2 } } } });
+    expect(result).toEqual({ a: { b: { c: { d: 2 } } } });
   });
 
   it('should handle null as a value in initial state', () => {
     const initialState = { name: null, age: 30 };
     const newState = { name: 'John', age: 30 };
     const result = compact(newState, initialState);
-    expect(result.output).toEqual({ name: 'John' });
+    expect(result).toEqual({ name: 'John' });
   });
 
   it('should handle objects with null values when syncNull=true', () => {
     const initialState = { user: { name: 'John' }, count: 0 };
     const newState = { user: null, count: 5 };
     const result = compact(newState, initialState, true);
-    expect(result.output).toEqual({ user: null, count: 5 });
+    expect(result).toEqual({ user: null, count: 5 });
   });
 
   it('should handle complex mixed scenarios', () => {
@@ -162,7 +162,7 @@ describe('compact', () => {
       items: [1, 2, 3],
     };
     const result = compact(newState, initialState);
-    expect(result.output).toEqual({
+    expect(result).toEqual({
       age: 31,
       settings: { theme: 'light' },
     });
@@ -172,21 +172,21 @@ describe('compact', () => {
     const initialState = { count: 5 };
     const newState = { count: 0 };
     const result = compact(newState, initialState);
-    expect(result.output).toEqual({ count: 0 });
+    expect(result).toEqual({ count: 0 });
   });
 
   it('should preserve false values', () => {
     const initialState = { enabled: true };
     const newState = { enabled: false };
     const result = compact(newState, initialState);
-    expect(result.output).toEqual({ enabled: false });
+    expect(result).toEqual({ enabled: false });
   });
 
   it('should preserve empty strings', () => {
     const initialState = { name: 'John' };
     const newState = { name: '' };
     const result = compact(newState, initialState);
-    expect(result.output).toEqual({ name: '' });
+    expect(result).toEqual({ name: '' });
   });
 
   it('should handle NaN values', () => {
@@ -194,14 +194,14 @@ describe('compact', () => {
     const newState = { value: NaN };
     const result = compact(newState, initialState);
     // NaN !== NaN, so it should be included
-    expect(result.output).toEqual({ value: NaN });
+    expect(result).toEqual({ value: NaN });
   });
 
   it('should handle Infinity values', () => {
     const initialState = { value: 5 };
     const newState = { value: Infinity };
     const result = compact(newState, initialState);
-    expect(result.output).toEqual({ value: Infinity });
+    expect(result).toEqual({ value: Infinity });
   });
 
   it('should handle Date objects', () => {
@@ -211,7 +211,7 @@ describe('compact', () => {
     const newState = { created: date2 };
     const result = compact(newState, initialState);
     // lodash isEqual compares Date objects by value
-    expect(result.output).toEqual({ created: date2 });
+    expect(result).toEqual({ created: date2 });
   });
 
   it('should handle same Date objects', () => {
@@ -220,63 +220,63 @@ describe('compact', () => {
     const newState = { created: new Date('2024-01-01') };
     const result = compact(newState, initialState);
     // lodash isEqual considers these equal
-    expect(result.output).toEqual({});
+    expect(result).toEqual({});
   });
 
   it('should handle empty arrays vs non-empty', () => {
     const initialState = { items: [] };
     const newState = { items: [1, 2, 3] };
     const result = compact(newState, initialState);
-    expect(result.output).toEqual({ items: [1, 2, 3] });
+    expect(result).toEqual({ items: [1, 2, 3] });
   });
 
   it('should handle non-empty arrays vs empty', () => {
     const initialState = { items: [1, 2, 3] };
     const newState = { items: [] };
     const result = compact(newState, initialState);
-    expect(result.output).toEqual({ items: [] });
+    expect(result).toEqual({ items: [] });
   });
 
   it('should handle nested null in arrays', () => {
     const initialState = { items: [1, 2, 3] };
     const newState = { items: [1, null, 3] };
     const result = compact(newState, initialState);
-    expect(result.output).toEqual({ items: [1, null, 3] });
+    expect(result).toEqual({ items: [1, null, 3] });
   });
 
   it('should handle objects in arrays', () => {
     const initialState = { users: [{ id: 1, name: 'John' }] };
     const newState = { users: [{ id: 1, name: 'Jane' }] };
     const result = compact(newState, initialState);
-    expect(result.output).toEqual({ users: [{ id: 1, name: 'Jane' }] });
+    expect(result).toEqual({ users: [{ id: 1, name: 'Jane' }] });
   });
 
   it('should handle missing keys in new state', () => {
     const initialState = { a: 1, b: 2, c: 3 };
     const newState = { a: 1, c: 3 };
     const result = compact(newState, initialState);
-    expect(result.output).toEqual({});
+    expect(result).toEqual({});
   });
 
   it('should handle extra keys in new state', () => {
     const initialState = { a: 1, b: 2 };
     const newState = { a: 1, b: 2, c: 3 };
     const result = compact(newState, initialState);
-    expect(result.output).toEqual({ c: 3 });
+    expect(result).toEqual({ c: 3 });
   });
 
   it('should handle deeply nested null when syncNull=true', () => {
     const initialState = { a: { b: { c: { d: 'value' } } } };
     const newState = { a: { b: { c: { d: null } } } };
     const result = compact(newState, initialState, true);
-    expect(result.output).toEqual({ a: { b: { c: { d: null } } } });
+    expect(result).toEqual({ a: { b: { c: { d: null } } } });
   });
 
   it('should handle changing object to null when syncNull=true', () => {
     const initialState = { settings: { theme: 'dark' } };
     const newState = { settings: null };
     const result = compact(newState, initialState, true);
-    expect(result.output).toEqual({ settings: null });
+    expect(result).toEqual({ settings: null });
   });
 
   it('should handle changing null to object', () => {
@@ -284,21 +284,21 @@ describe('compact', () => {
     const newState = { settings: { theme: 'dark' } };
     const result = compact(newState, initialState);
     // This works because typeof null === 'object' but we check !isNull
-    expect(result.output).toEqual({ settings: { theme: 'dark' } });
+    expect(result).toEqual({ settings: { theme: 'dark' } });
   });
 
   it('should handle changing array to null when syncNull=true', () => {
     const initialState = { items: [1, 2, 3] };
     const newState = { items: null };
     const result = compact(newState, initialState, true);
-    expect(result.output).toEqual({ items: null });
+    expect(result).toEqual({ items: null });
   });
 
   it('should handle changing string to number', () => {
     const initialState = { value: '5' };
     const newState = { value: 5 };
     const result = compact(newState, initialState);
-    expect(result.output).toEqual({ value: 5 });
+    expect(result).toEqual({ value: 5 });
   });
 
   it('should handle objects with symbol keys', () => {
@@ -307,21 +307,21 @@ describe('compact', () => {
     const newState = { [sym]: 1, normal: 3 };
     const result = compact(newState, initialState);
     // Symbols are not enumerable via Object.keys
-    expect(result.output).toEqual({ normal: 3 });
+    expect(result).toEqual({ normal: 3 });
   });
 
   it('should handle empty object in initial state', () => {
     const initialState = {};
     const newState = { a: 1, b: 2 };
     const result = compact(newState, initialState);
-    expect(result.output).toEqual({ a: 1, b: 2 });
+    expect(result).toEqual({ a: 1, b: 2 });
   });
 
   it('should handle empty object in new state', () => {
     const initialState = { a: 1, b: 2 };
     const newState = {};
     const result = compact(newState, initialState);
-    expect(result.output).toEqual({});
+    expect(result).toEqual({});
   });
 
   it('should handle RegExp objects', () => {
@@ -329,7 +329,7 @@ describe('compact', () => {
     const newState = { pattern: /test2/ };
     const result = compact(newState, initialState);
     // lodash isEqual compares RegExp by their source and flags
-    expect(result.output).toEqual({ pattern: /test2/ });
+    expect(result).toEqual({ pattern: /test2/ });
   });
 
   it('should handle nested array changes', () => {
@@ -346,7 +346,7 @@ describe('compact', () => {
       ],
     };
     const result = compact(newState, initialState);
-    expect(result.output).toEqual({
+    expect(result).toEqual({
       matrix: [
         [1, 2],
         [3, 5],
@@ -362,7 +362,7 @@ describe('compact', () => {
       user: { name: 'John', age: 31, email: 'john@example.com' },
     };
     const result = compact(newState, initialState);
-    expect(result.output).toEqual({ user: { age: 31 } });
+    expect(result).toEqual({ user: { age: 31 } });
   });
 
   it('should not mutate input objects', () => {
@@ -397,8 +397,8 @@ describe('compact', () => {
 
     // Class instances are treated as atomic values (not recursed into)
     // They are compared by lodash isEqual which does deep property comparison
-    expect(result.output).toEqual({ user: user2 });
-    expect((result.output as any).user).toBeInstanceOf(User);
+    expect(result).toEqual({ user: user2 });
+    expect((result as any).user).toBeInstanceOf(User);
   });
 
   it('should handle same class instances', () => {
@@ -415,7 +415,7 @@ describe('compact', () => {
     const result = compact(newState, initialState);
 
     // Same reference, should be removed
-    expect(result.output).toEqual({});
+    expect(result).toEqual({});
   });
 
   it('should handle class instance property changes', () => {
@@ -435,7 +435,7 @@ describe('compact', () => {
 
     // Different instances with same values - lodash isEqual checks deep equality
     // For classes, it compares by properties not reference
-    expect(result.output).toEqual({});
+    expect(result).toEqual({});
   });
 
   it('should handle nested objects inside class instances', () => {
@@ -454,7 +454,7 @@ describe('compact', () => {
     const result = compact(newState, initialState);
 
     // Class instances are atomic - different metadata means whole instance is included
-    expect(result.output).toEqual({ user: user2 });
+    expect(result).toEqual({ user: user2 });
   });
 
   it('keeps an empty object over a non-empty initial one', () => {
@@ -465,21 +465,21 @@ describe('compact', () => {
     // other's fields compact away, which leaves out other itself.
     const newState = { filters: {}, other: { a: 1 } };
     const result = compact(newState, initialState);
-    expect(result.output).toStrictEqual({ filters: {} });
+    expect(result).toStrictEqual({ filters: {} });
   });
 
   it('keeps a forced key at its initial value', () => {
     const initialState = { a: 1, b: 1 };
     const newState = { a: 1, b: 2 };
     const result = compact(newState, initialState, false, false, ['a']);
-    expect(result.output).toEqual({ a: 1, b: 2 });
+    expect(result).toEqual({ a: 1, b: 2 });
   });
 
   it('compares nothing inside a forced key, and applies the flags there', () => {
     const initialState = { inner: { v: 'x', w: 'x', n: 'x' } };
     const newState = { inner: { v: 'x', w: undefined, n: null } };
     const result = compact(newState, initialState, false, true, ['inner']);
-    expect(result.output).toStrictEqual({ inner: { v: 'x', w: undefined } });
+    expect(result).toStrictEqual({ inner: { v: 'x', w: undefined } });
   });
 
   it('compares a circular object with a circular default once around the cycle', () => {
@@ -487,7 +487,7 @@ describe('compact', () => {
     initialState.self = initialState;
     const newState: Record<string, unknown> = { x: 2, y: 1 };
     newState.self = newState;
-    expect(compact({ f: newState }, { f: initialState }).output).toStrictEqual({
+    expect(compact({ f: newState }, { f: initialState })).toStrictEqual({
       f: { x: 2 },
     });
   });
@@ -495,9 +495,10 @@ describe('compact', () => {
   it('compares one object in two fields with the default of each', () => {
     const shared = { x: 2, y: 1 };
     const initialState = { a: { x: 1, y: 1 }, b: { x: 2, y: 2 } };
-    expect(
-      compact({ a: shared, b: shared }, initialState).output,
-    ).toStrictEqual({ a: { x: 2 }, b: { y: 1 } });
+    expect(compact({ a: shared, b: shared }, initialState)).toStrictEqual({
+      a: { x: 2 },
+      b: { y: 1 },
+    });
   });
 
   class Box {
@@ -560,7 +561,7 @@ describe('compact', () => {
   ] as [string, Parameters<typeof compact>, object][])(
     'writes %s',
     (_, args, output) => {
-      expect(compact(...args).output).toStrictEqual(output);
+      expect(compact(...args)).toStrictEqual(output);
     },
   );
 });
