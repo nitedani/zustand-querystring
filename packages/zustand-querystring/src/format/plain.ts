@@ -248,7 +248,7 @@ function parseValue(
 
     if (typeof hint === 'number') {
       const n = tryParseNumber(str, opts);
-      if (n !== null || Number.isNaN(n)) return n;
+      if (n !== null) return n;
     }
 
     if (typeof hint === 'boolean') {
@@ -261,7 +261,7 @@ function parseValue(
       if (d !== null) return d;
     }
 
-    /* v8 ignore next 3 -- @preserve: defensive code - unflatten always extracts hint[0] before calling parseValue */
+    // An array in an array default, like [['a']], types each value by its first leaf
     if (Array.isArray(hint) && hint[0] !== undefined) {
       return parseValue(str, hint[0], opts);
     }
@@ -275,7 +275,7 @@ function parseValue(
   if (d !== null) return d;
 
   const n = tryParseNumber(str, opts);
-  if (n !== null || Number.isNaN(n)) return n;
+  if (n !== null) return n;
 
   return str;
 }
@@ -503,8 +503,7 @@ function flatten(
       continue;
     }
 
-    // Nested objects
-    /* v8 ignore next 3 -- @preserve: defensive - handles non-serializable types like Symbol, Set, Map */
+    // Nested objects; a symbol or bigint writes nothing
     if (isObject(value)) {
       Object.assign(result, flatten(value, fullKey, opts));
     }

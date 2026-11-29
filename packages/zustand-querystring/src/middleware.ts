@@ -110,7 +110,7 @@ const queryStringImpl: QueryStringImpl = (fn, options?) => (set, get, api) => {
     defaultedOptions.prefix = '';
   }
 
-  // Cast format to full type - runtime checks ensure correct methods are called
+  // The key picks the methods called: parseStandalone and stringifyStandalone when it is false, parse and stringify otherwise; nothing checks the format has them.
   const format = defaultedOptions.format as QueryStringFormat;
   // Widen to object-level types for internal use — the public API
   // (QueryStringOptions<T, K>) ensures type safety at the call site.

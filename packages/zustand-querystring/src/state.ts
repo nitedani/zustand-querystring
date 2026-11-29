@@ -40,7 +40,7 @@ const translateSelectionToState = <T>(
   }, {} as T);
 };
 
-// A function, or a plain object holding one at any depth; an object it already saw, as in a cycle, holds none.
+// A function, or a plain object holding one in its plain-object fields at any depth; arrays and class instances aren't searched, and an object it already saw, as in a cycle, holds none.
 const holdsFunction = (value: unknown, seen = new Set<unknown>()): boolean => {
   if (typeof value === 'function') return true;
   if (!isPlainObject(value) || seen.has(value)) return false;
@@ -121,7 +121,7 @@ const mergeUrlState = (
         write(key, clearSelected(current, selected));
         continue;
       }
-      // A URL never replaces a function, like an action, nor an object holding one at any depth with anything but a non-empty plain object.
+      // A URL never replaces a function, like an action, nor a plain object holding one (see holdsFunction) with anything but a non-empty plain object.
       if (
         typeof current === 'function' ||
         ((valueKeys === undefined || isEmptyObject) && holdsFunction(current))
