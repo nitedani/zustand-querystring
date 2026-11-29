@@ -1,6 +1,5 @@
-export {
-  querystring,
-  createMap,
+export { querystring, createMap } from './middleware.js';
+export type {
   QueryStringOptions,
   QueryStringMap,
   QueryStringFormat,

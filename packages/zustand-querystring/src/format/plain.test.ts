@@ -137,6 +137,13 @@ describe('plain format', () => {
       );
     });
 
+    it('should type values by the first leaf of an array in an array default', () => {
+      const result = plain.parse('tags=true,tags=1', {
+        initialState: { tags: [['a']] },
+      });
+      expect(result).toEqual({ tags: ['true', '1'] });
+    });
+
     it('should parse null values', () => {
       const result = plain.parse('value=null', {
         initialState: { value: null },

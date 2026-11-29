@@ -174,9 +174,8 @@ function buildMarkedStartPattern(opts: ResolvedOptions): RegExp {
 // HELPERS
 // =============================================================================
 
-// Characters that are safe (not encoded by encodeURIComponent): A-Z a-z 0-9 - _ . ! ~ * ' ( )
-// Our default type markers: . @ = : , ~ /
-// We want to keep type markers unencoded, so we encode char-by-char and skip our markers
+// Encodes str one character at a time with encodeURIComponent, except the configured tokens that are
+// one character long (by default . @ = : , ~ and the escape _), which stay as they are.
 function encodePreservingMarkers(str: string, opts: ResolvedOptions): string {
   const markers = new Set([
     opts.typeObject,
@@ -426,7 +425,7 @@ function createParser(opts: ResolvedOptions) {
       return source.slice(pos, pos + token.length) === token;
     }
 
-    function advance(len: number = 1): void {
+    function advance(len: number): void {
       pos += len;
     }
 

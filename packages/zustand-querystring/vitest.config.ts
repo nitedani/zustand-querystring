@@ -3,11 +3,13 @@ import { playwright } from '@vitest/browser-playwright';
 import react from '@vitejs/plugin-react';
 
 export default defineConfig({
-  plugins: [react()],
   test: {
     coverage: {
       include: ['src/**'],
+      exclude: ['src/**/*.test.*', 'src/browser-test-helpers.tsx'],
       reporter: ['text', 'json-summary'],
+      // Below the measured 99.6% lines, 98% branches, so only a real drop fails
+      thresholds: { lines: 95, statements: 95, functions: 95, branches: 90 },
     },
     projects: [
       {
