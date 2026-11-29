@@ -1,7 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { create } from 'zustand';
-import { querystring } from './index.js';
-import type { QueryStringOptions } from './index.js';
+import { querystring, type QueryStringOptions } from './index.js';
 import { json } from './format/json.js';
 import { plain } from './format/plain.js';
 import {
@@ -13,10 +12,7 @@ import {
 } from './browser-test-helpers.js';
 
 // Clean up URL before each test.
-// The 150ms delay lets the writes previous stores owe 100ms after a navigation drain
-// so they don't corrupt the next test's URL.
-beforeEach(async () => {
-  await new Promise(r => setTimeout(r, 150));
+beforeEach(() => {
   window.history.replaceState({}, '', window.location.pathname);
 });
 

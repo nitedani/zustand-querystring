@@ -170,9 +170,9 @@ function OptionRows<O extends Record<string, string>>({
     <>
       {rows.map((row, i) => (
         <Group key={i} grow align="flex-start" mt={row.mt}>
-          {row.fields.map(({ key, label, required }, j) => (
+          {row.fields.map(({ key, label, required }) => (
             <TextInput
-              key={j}
+              key={key}
               label={label}
               value={values[key]}
               onChange={(e) =>

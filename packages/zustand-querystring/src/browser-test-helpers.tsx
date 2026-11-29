@@ -1,8 +1,7 @@
 import { afterEach } from 'vitest';
 import { cleanup, render } from 'vitest-browser-react';
 import { create, type StoreApi } from 'zustand';
-import { querystring } from './index.js';
-import type { QueryStringOptions } from './index.js';
+import { querystring, type QueryStringOptions } from './index.js';
 
 export interface NavState {
   count: number;

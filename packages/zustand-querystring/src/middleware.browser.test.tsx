@@ -3,8 +3,12 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { page } from 'vitest/browser';
 import { create } from 'zustand';
-import { querystring, createMap } from './index.js';
-import type { QueryStringMap, QueryStringOptions } from './index.js';
+import {
+  querystring,
+  createMap,
+  type QueryStringMap,
+  type QueryStringOptions,
+} from './index.js';
 import { marked } from './format/marked.js';
 import { json } from './format/json.js';
 import { plain } from './format/plain.js';
@@ -17,10 +21,7 @@ import {
 } from './browser-test-helpers.js';
 
 // Clean up URL before each test.
-// The 150ms delay lets the writes previous stores owe 100ms after a navigation drain
-// so they don't corrupt the next test's URL.
-beforeEach(async () => {
-  await new Promise(r => setTimeout(r, 150));
+beforeEach(() => {
   window.history.replaceState({}, '', window.location.pathname);
 });
 
@@ -276,7 +277,7 @@ describe('map option', () => {
   it('should serialize mapped state to URL', async () => {
     window.history.replaceState({}, '', '/view/page-1');
     const useStore = createMappedStore();
-    render(<MappedDisplay store={useStore} />);
+    await render(<MappedDisplay store={useStore} />);
 
     await page.getByRole('button', { name: 'Set Tags' }).click();
     await expect
@@ -297,7 +298,7 @@ describe('map option', () => {
     window.history.replaceState({}, '', `/view/page-2?state=${encoded}`);
 
     const useStore = createMappedStore();
-    render(<MappedDisplay store={useStore} />);
+    await render(<MappedDisplay store={useStore} />);
 
     await expect
       .element(page.getByTestId('tags'))
@@ -309,12 +310,8 @@ describe('map option', () => {
 
   it('should not sync when select returns false for path', async () => {
     window.history.replaceState({}, '', '/home');
-    // Earlier tests' stores rewrite their params 100ms after a pathname change.
-    await new Promise(requestAnimationFrame);
-    await new Promise(r => setTimeout(r, 150));
-    window.history.replaceState({}, '', '/home');
     const useStore = createMappedStore();
-    render(<MappedDisplay store={useStore} />);
+    await render(<MappedDisplay store={useStore} />);
 
     await page.getByRole('button', { name: 'Set Tags' }).click();
 
@@ -346,7 +343,7 @@ describe('map option', () => {
       );
     }
 
-    render(<Display />);
+    await render(<Display />);
     await expect
       .element(page.getByTestId('tags'))
       .toHaveTextContent('["custom"]');
@@ -370,7 +367,7 @@ describe('map option', () => {
       return <span data-testid="tags">{JSON.stringify(tags)}</span>;
     }
 
-    render(<Display />);
+    await render(<Display />);
 
     await expect
       .element(page.getByTestId('tags'))
@@ -424,7 +421,7 @@ describe('map option', () => {
   it('should handle multiple pages independently', async () => {
     window.history.replaceState({}, '', '/view/page-1');
     const useStore = createMappedStore();
-    render(<MappedDisplay store={useStore} />);
+    await render(<MappedDisplay store={useStore} />);
 
     await page.getByRole('button', { name: 'Set Tags' }).click();
     await expect
