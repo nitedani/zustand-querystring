@@ -117,9 +117,10 @@ const queryStringImpl: QueryStringImpl = (fn, options?) => (set, get, api) => {
   const policy = createStatePolicy(
     createQueryEnvelope(format, defaultedOptions.key, defaultedOptions.prefix),
     {
-      ...defaultedOptions,
       select: defaultedOptions.select as StateOptions['select'],
       map: defaultedOptions.map as QueryStringMap<object, object> | undefined,
+      syncNull: defaultedOptions.syncNull,
+      syncUndefined: defaultedOptions.syncUndefined,
     },
   );
 
@@ -133,7 +134,7 @@ const queryStringImpl: QueryStringImpl = (fn, options?) => (set, get, api) => {
   api.href = createHref(policy, get);
 
   if (typeof window !== 'undefined') {
-    return bindBrowserStore(policy, createState, set, get, api);
+    return bindBrowserStore({ policy, createState, set, get, api });
   } else if (defaultedOptions.url) {
     const initialized = policy.hydrate(
       new URL(defaultedOptions.url, 'http://localhost'),

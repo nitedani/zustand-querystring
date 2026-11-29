@@ -174,7 +174,6 @@ export type StateOptions = {
     to: (state: object, pathname: string) => object;
     from: (urlState: object, pathname: string) => object;
   };
-  prefix: string;
   syncNull: boolean;
   syncUndefined: boolean;
 };
@@ -184,10 +183,10 @@ export type StatePolicy = ReturnType<typeof createStatePolicy>;
 // One store's sync policy: the fields it syncs in URL shape, the states it compares with, and how a URL or a link applies to a state.
 export const createStatePolicy = (
   envelope: QueryEnvelope,
-  { select, map, prefix, syncNull, syncUndefined }: StateOptions,
+  { select, map, syncNull, syncUndefined }: StateOptions,
 ) => {
   // A parsed key the state lacks is the store's own only in its namespace, under its prefix or in its select.
-  const ownsNewKeys = !envelope.standalone || Boolean(prefix || select);
+  const ownsNewKeys = envelope.scoped || Boolean(select);
 
   const getSelectedState = (
     state,
@@ -233,7 +232,11 @@ export const createStatePolicy = (
   // The URL keys under which a URL was written into a class instance, at creation or into the state by a navigation: their value from before is gone, so they never count as unchanged.
   let urlSetKeys: string[] = [];
 
-  const initialize = (url: URL, state, instances: 'merge' | 'keep') => {
+  const initialize = <T>(
+    url: URL,
+    state: T,
+    instances: 'merge' | 'keep',
+  ): T => {
     try {
       const stateFromUrl = readUrlState(url.search, url.pathname);
       if (!stateFromUrl) {
@@ -257,7 +260,7 @@ export const createStatePolicy = (
           ]),
         );
       }
-      return merged;
+      return merged as T;
     } catch (error) {
       console.error('[initialize] error:', error);
       return state;
@@ -285,7 +288,7 @@ export const createStatePolicy = (
   };
 
   // The state with the URL applied, as the store's creation applies it.
-  const hydrate = (url: URL, state) => initialize(url, state, 'merge');
+  const hydrate = <T>(url: URL, state: T): T => initialize(url, state, 'merge');
 
   // What a navigation to address sets in current, or undefined when nothing; the delta reads the pathname again, after the URL applied.
   const applyNavigation = (
@@ -293,14 +296,12 @@ export const createStatePolicy = (
     address: { href: string; pathname: string },
   ) => {
     const next = initialize(new URL(address.href), current, 'keep');
-    const changed = navigationChanges(
-      current,
-      next,
-      address.pathname,
+    const pathname = address.pathname;
+    const changed = navigationChanges(current, next, {
       ownsNewKeys,
-      urlStateOf,
-      writeLinkSearch,
-    );
+      project: state => urlStateOf(state, pathname),
+      write: writeLinkSearch,
+    });
     return isEmpty(changed) ? undefined : changed;
   };
 
@@ -342,7 +343,9 @@ export const createStatePolicy = (
     const urlState = readUrlState(search, pathname);
     if (!urlState && !envelope.standalone && search) return null;
     // A map.from that returns nothing lands as no fields, as {} does.
-    return urlState ? (map!.from(urlState, pathname) ?? {}) : {};
+    return urlState
+      ? ((map ? map.from(urlState, pathname) : urlState) ?? {})
+      : {};
   };
 
   // Where the clicking store lands on a link's state: as a navigation applies a URL, on a copy.

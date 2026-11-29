@@ -280,13 +280,19 @@ export const alikeIn =
   };
 
 // What a navigation to next sets in current: only changed keys, and keys current lacks when ownsNewKeys, so the others keep their references; an opaque value whose visible data stay alike is kept when the store writes the same URL with it.
+// project gives a state's URL state, and write the search the store writes for a URL state.
 export const navigationChanges = (
   current: Record<string, unknown>,
   next: object,
-  pathname: string,
-  ownsNewKeys: boolean,
-  urlStateOf: (state: object, pathname: string) => object,
-  write: (urlState: object) => string,
+  {
+    ownsNewKeys,
+    project,
+    write,
+  }: {
+    ownsNewKeys: boolean;
+    project: (state: object) => object;
+    write: (urlState: object) => string;
+  },
 ) => {
   const met: string[][] = [];
   const changed = pickOwn(next, (value, key) =>
@@ -299,11 +305,8 @@ export const navigationChanges = (
   const reachesUrl = ([key]: string[]) => {
     try {
       return !sameData(
-        urlStateOf(
-          pickOwn(next, (_value, name) => name !== key),
-          pathname,
-        ),
-        (whole ??= urlStateOf(next, pathname)),
+        project(pickOwn(next, (_value, name) => name !== key)),
+        (whole ??= project(next)),
         () => undefined,
       );
     } catch {
@@ -316,7 +319,7 @@ export const navigationChanges = (
     alikeIn(
       () => next,
       current,
-      state => write(urlStateOf(state, pathname)),
+      state => write(project(state)),
     ),
   );
 };

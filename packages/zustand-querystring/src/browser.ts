@@ -7,16 +7,23 @@ type Store = {
   setState: SetState;
   subscribe: (...args: any[]) => () => void;
   getInitialState: () => unknown;
+  __ZUSTAND_QUERYSTRING_INIT__?: boolean;
 };
 
 // Creates the store's state with the URL applied, and from then on reads the URL into the store and writes the store into the URL.
-export const bindBrowserStore = <T>(
-  policy: StatePolicy,
-  createState: (setState: SetState) => T,
-  set: SetState,
-  get: () => T,
-  api: Store,
-): T => {
+export const bindBrowserStore = <T>({
+  policy,
+  createState,
+  set,
+  get,
+  api,
+}: {
+  policy: StatePolicy;
+  createState: (setState: SetState) => T;
+  set: SetState;
+  get: () => T;
+  api: Store;
+}): T => {
   // A change reads a navigation first, so it applies after it, then writes the URL.
   const withUrl =
     (apply: SetState): SetState =>
@@ -67,9 +74,7 @@ export const bindBrowserStore = <T>(
     lastUrl = currentUrl();
   };
 
-  // @ts-ignore
   if (!api.__ZUSTAND_QUERYSTRING_INIT__) {
-    // @ts-ignore
     api.__ZUSTAND_QUERYSTRING_INIT__ = true;
     let frame = 0;
     const cb = () => {

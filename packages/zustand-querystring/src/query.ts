@@ -74,6 +74,8 @@ export const createQueryEnvelope = (
   prefix: string,
 ) => {
   const standalone = key === false;
+  // Every param this store reads is its own: the one namespace param, or each param under a prefix.
+  const scoped = !standalone || Boolean(prefix);
   const namespaceKey = prefix + key;
 
   // Track previously managed URL keys so we can remove orphaned params
@@ -160,6 +162,7 @@ export const createQueryEnvelope = (
 
   return {
     standalone,
+    scoped,
     readUrlState,
     writeLinkUrl,
     seedOwnedKeys,
