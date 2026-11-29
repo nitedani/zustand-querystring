@@ -18,7 +18,9 @@
     "dev": "tsup --watch",
     "test": "vitest run",
     "test:watch": "vitest",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "check:imports": "node scripts/check-imports.mjs",
+    "check:package": "node scripts/check-package.mjs"
   },
   "exports": {
     ".": {
